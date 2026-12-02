@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TapeDraw — the raffle decided by a circuit</title>
+<style>
+  :root{--navy:#0b1530;--navy2:#12204a;--gold:#f2b544;--gold2:#d99a26;--ink:#10131a;--mut:#5b6474;--line:#e4e7ee;--ok:#15803d;--bg:#f4f6fb}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:480px;margin:0 auto;padding:0 14px 40px}
+  header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;border-radius:0 0 22px 22px;padding:22px 18px 18px;margin:0 -14px 14px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand h1{font-size:24px;margin:0;letter-spacing:.3px}
+  .brand p{margin:2px 0 0;color:#c8d2ee;font-size:13px}
+  .ticket{flex:0 0 auto}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(11,21,48,.05)}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--navy)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stat{background:#f7f9ff;border:1px solid var(--line);border-radius:12px;padding:9px 11px}
+  .stat b{display:block;font-size:17px;color:var(--navy)}
+  .stat span{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#eef2ff;color:var(--navy)}
+  .pill.open{background:#dcfce7;color:var(--ok)} .pill.drawn{background:#fef3c7;color:#92400e} .pill.settled{background:#e0e7ff;color:#3730a3}
+  button{appearance:none;border:0;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:700;cursor:pointer;width:100%;margin-top:8px}
+  .gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#231600}
+  .dark{background:var(--navy);color:#fff}
+  .ghost{background:#fff;border:1.5px solid var(--navy);color:var(--navy)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all}
+  .small{font-size:13px;color:var(--mut)}
+  a{color:#1d4ed8;text-decoration:none}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line)}
+  .row:last-child{border-bottom:0}
+  input[type=number]{width:76px;padding:9px;border:1.5px solid var(--line);border-radius:10px;font-size:15px}
+  .ok{color:var(--ok);font-weight:700}.bad{color:#b91c1c;font-weight:700}
+  ol{margin:6px 0 0;padding-left:20px}.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <svg class="ticket" width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><rect x="3" y="12" width="46" height="28" rx="6" fill="#f2b544"/><circle cx="3" cy="26" r="5" fill="#0b1530"/><circle cx="49" cy="26" r="5" fill="#0b1530"/><line x1="33" y1="14" x2="33" y2="38" stroke="#0b1530" stroke-width="1.6" stroke-dasharray="3 3"/><path d="M10 33 L18 33 L18 22 L27 22" stroke="#0b1530" stroke-width="2" fill="none"/><circle cx="10" cy="33" r="2.4" fill="#0b1530"/><circle cx="27" cy="22" r="2.4" fill="#0b1530"/></svg>
+    <div><h1>TapeDraw</h1><p>The raffle whose winner is picked by a silicon circuit — not by a server.</p></div>
+  </div>
+</header>
+
+<div class="card">
+  <h2>Live round <span id="statePill" class="pill">loading…</span></h2>
+  <div class="grid">
+    <div class="stat"><b id="stRound">–</b><span>Round</span></div>
+    <div class="stat"><b id="stPot">–</b><span>Pot (OKB)</span></div>
+    <div class="stat"><b id="stFee">–</b><span>Ticket (OKB)</span></div>
+    <div class="stat"><b id="stCount">–</b><span>Tickets sold</span></div>
+  </div>
+  <div id="ticketList" class="small" style="margin-top:10px"></div>
+  <button id="btnConnect" class="dark">Connect wallet</button>
+  <button id="btnEnter" class="gold hide">Buy a ticket</button>
+  <button id="btnDraw" class="ghost hide">Draw the winner (owner)</button>
+  <button id="btnClaim" class="gold hide">Claim prize</button>
+  <button id="btnOpen" class="ghost hide">Open next round (owner)</button>
+  <p id="walletMsg" class="small"></p>
+</div>
+
+<div class="card hide" id="resultCard">
+  <h2>Draw result — decided on-chain by the circuit</h2>
+  <div class="row"><span class="small">Circuit input (entropy bytes)</span><span class="mono" id="rsInput">–</span></div>
+  <div class="row"><span class="small">Circuit output byte</span><span class="mono" id="rsOutput">–</span></div>
+  <div class="row"><span class="small">Winning ticket</span><span class="mono" id="rsIndex">–</span></div>
+  <div class="row"><span class="small">Winner</span><span class="mono" id="rsWinner">–</span></div>
+  <p class="small" id="rsVerify"></p>
+</div>
+
+<div class="card">
+  <h2>Re-verify it yourself</h2>
+  <p class="small">The verdict circuit is a public, immutable netlist. Its rule, in plain arithmetic:
+  <span class="mono">s=(a+b)&amp;255; d=a^b; p=(s*61)&amp;255; q=(d*23)&amp;255; m=p^q^rotl(s,3)^rotl(d,5); out=((m*191)&amp;255)^rotl(m,5)^a</span>.
+  Pick any two bytes — this page asks the live circuit <i>and</i> recomputes locally:</p>
+  <div style="display:flex;gap:8px;align-items:center">
+    <input type="number" id="inA" min="0" max="255" value="59"> <span class="small">byte A</span>
+    <input type="number" id="inB" min="0" max="255" value="212"> <span class="small">byte B</span>
+  </div>
+  <button id="btnCheck" class="dark">Ask the circuit</button>
+  <p class="small" id="checkOut"></p>
+</div>
+
+<div class="card">
+  <h2>How TapeDraw works</h2>
+  <ol class="small">
+    <li>Players buy tickets into a round (fixed OKB entry fee).</li>
+    <li>The owner triggers the draw. The contract mixes a public seed with on-chain entropy into two bytes.</li>
+    <li>Those bytes are fed to <b>TAPEDRAW_VERDICT_V1</b> — a 715-NAND-gate circuit taped out on a TapeOut processor — through its <span class="mono">eval()</span> entry point.</li>
+    <li>The circuit's output byte, modulo the ticket count, is the winning ticket. The winner pulls the whole pot.</li>
+  </ol>
+  <p class="small">The draw rule cannot be edited after tape-out, and anyone can re-run it over all 65,536 possible inputs — the netlist was verified exhaustively against its specification before it was burned into the processor.</p>
+  <div class="row"><span class="small">TapeDraw contract</span><a class="mono" href="https://www.okx.com/web3/explorer/xlayer/address/0xCFeD34b8a391bE7b225001fb6d8E19Cf968BA0d0" target="_blank" rel="noopener">0xCFeD…BA0d0</a></div>
+  <div class="row"><span class="small">TapeOut processor (factory #396)</span><a class="mono" href="https://www.okx.com/web3/explorer/xlayer/address/0x632910a79EeE7fA99e99695510aA95dDee6ef771" target="_blank" rel="noopener">0x6329…ef771</a></div>
+  <div class="row"><span class="small">Verdict circuit</span><span class="mono">#3 · 715 gates · netlist 0x25e6bc68…40ef7</span></div>
+  <div class="row"><span class="small">Source code</span><a class="mono" href="https://github.com/alvinebintang24/tapedraw" target="_blank" rel="noopener">github.com/alvinebintang24/tapedraw</a></div>
+</div>
+
+<p class="small" style="text-align:center">Built on X Layer with TapeOut (FabX) circuits · TapeOut Accelerate hackathon entry</p>
+</div>
+
+<script>
+const RPC = "https://rpc.xlayer.tech";
+const TD = "0xCFeD34b8a391bE7b225001fb6d8E19Cf968BA0d0";
+const CHAIN_ID = "0xc4"; // 196
+const SEL = { state:"0xc19d93fb", roundId:"0x8cd221c9", entryFee:"0x072ea61c", pot:"0x4ba2363a",
+  count:"0x21af3f9f", entrants:"0xd30c60f4", winner:"0xdfbf53ae", winIndex:"0xde75be4e",
+  drawInput:"0x46c47d61", drawOutput:"0x716417bb", circuitInfo:"0x96c630dc", verdictFor:"0x94dae8e5",
+  open:"0xe562dfd9", enter:"0xe97dcb62", draw:"0x629374ab", claim:"0x70740ac9", owner:"0x8da5cb5b" };
+const $ = id => document.getElementById(id);
+let account = null, ownerAddr = null, curState = 0, entryFeeWei = 0n;
+
+async function rpcCall(data, to = TD) {
+  const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] }) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message || "rpc error");
+  return j.result;
+}
+const u256 = h => BigInt(h);
+const addr = h => "0x" + h.slice(-40);
+const fmt = wei => { const s = (Number(wei) / 1e18).toFixed(6); return s.replace(/\.?0+$/, "") || "0"; };
+function decodeBytes(h) { // dynamic bytes return: offset, len, data
+  if (!h || h === "0x") return "";
+  const len = Number(BigInt("0x" + h.slice(66, 130)));
+  return h.slice(130, 130 + len * 2);
+}
+function reference(a, b) {
+  const s = (a + b) & 255, d = a ^ b, p = (s * 61) & 255, q = (d * 23) & 255;
+  const rotl = (x, k) => ((x << k) | (x >> (8 - k))) & 255;
+  const m = (p ^ q ^ rotl(s, 3) ^ rotl(d, 5)) & 255;
+  return (((m * 191) & 255) ^ rotl(m, 5) ^ a) & 255;
+}
+const STATE_NAMES = ["Not started", "Open", "Drawn", "Settled"];
+
+async function refresh() {
+  try {
+    const [st, rd, fee, pot, cnt, own] = await Promise.all([
+      rpcCall(SEL.state), rpcCall(SEL.roundId), rpcCall(SEL.entryFee),
+      rpcCall(SEL.pot), rpcCall(SEL.count), rpcCall(SEL.owner)]);
+    curState = Number(u256(st)); entryFeeWei = u256(fee); ownerAddr = addr(own).toLowerCase();
+    $("stRound").textContent = "#" + u256(rd);
+    $("stPot").textContent = fmt(u256(pot));
+    $("stFee").textContent = fmt(entryFeeWei);
+    $("stCount").textContent = u256(cnt).toString();
+    const pill = $("statePill");
+    pill.textContent = STATE_NAMES[curState] || "?";
+    pill.className = "pill " + (curState === 1 ? "open" : curState === 2 ? "drawn" : curState === 3 ? "settled" : "");
+    if (Number(u256(cnt)) > 0) {
+      const raw = await rpcCall(SEL.entrants);
+      const n = Number(BigInt("0x" + raw.slice(66, 130)));
+      let html = "";
+      for (let i = 0; i < n; i++) {
+        const a = "0x" + raw.slice(130 + i * 64 + 24, 130 + (i + 1) * 64);
+        html += `<div class="row"><span>Ticket #${i}</span><span class="mono">${a.slice(0, 10)}…${a.slice(-6)}</span></div>`;
+      }
+      $("ticketList").innerHTML = html;
+    } else $("ticketList").textContent = "No tickets yet this round.";
+    if (curState >= 2) {
+      const [inp, outp, wi, win] = await Promise.all([
+        rpcCall(SEL.drawInput), rpcCall(SEL.drawOutput), rpcCall(SEL.winIndex), rpcCall(SEL.winner)]);
+      const inB = decodeBytes(inp), outB = decodeBytes(outp);
+      $("resultCard").classList.remove("hide");
+      $("rsInput").textContent = "0x" + inB;
+      $("rsOutput").textContent = "0x" + outB;
+      $("rsIndex").textContent = "#" + u256(wi);
+      $("rsWinner").textContent = addr(win);
+      if (inB.length >= 4 && outB.length >= 2) {
+        const a = parseInt(inB.slice(0, 2), 16), b = parseInt(inB.slice(2, 4), 16), o = parseInt(outB.slice(0, 2), 16);
+        const mine = reference(a, b);
+        $("rsVerify").innerHTML = mine === o
+          ? `<span class="ok">✓ Independently re-computed in your browser: reference(${a}, ${b}) = ${mine} — matches the circuit.</span>`
+          : `<span class="bad">Local recompute gives ${mine}, circuit said ${o}.</span>`;
+      }
+    } else $("resultCard").classList.add("hide");
+    updateButtons();
+  } catch (e) { $("statePill").textContent = "RPC error — retrying"; setTimeout(refresh, 4000); }
+}
+function updateButtons() {
+  const connected = !!account;
+  $("btnConnect").classList.toggle("hide", connected);
+  $("btnEnter").classList.toggle("hide", !(connected && curState === 1));
+  const isOwner = connected && account.toLowerCase() === ownerAddr;
+  $("btnDraw").classList.toggle("hide", !(isOwner && curState === 1));
+  $("btnOpen").classList.toggle("hide", !(isOwner && (curState === 0 || curState === 3)));
+  $("btnClaim").classList.toggle("hide", !(connected && curState === 2));
+  if (connected) $("walletMsg").textContent = "Wallet: " + account.slice(0, 10) + "…" + account.slice(-6) + (isOwner ? " (round owner)" : "");
+}
+async function sendTx(data, valueWei = 0n) {
+  const tx = { from: account, to: TD, data, value: "0x" + valueWei.toString(16) };
+  const hash = await window.ethereum.request({ method: "eth_sendTransaction", params: [tx] });
+  $("walletMsg").textContent = "Tx sent: " + hash.slice(0, 18) + "… waiting for confirmation";
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 3000));
+    const rc = await window.ethereum.request({ method: "eth_getTransactionReceipt", params: [hash] });
+    if (rc) { $("walletMsg").textContent = rc.status === "0x1" ? "Confirmed ✓" : "Tx reverted"; break; }
+  }
+  refresh();
+}
+$("btnConnect").onclick = async () => {
+  if (!window.ethereum) { $("walletMsg").textContent = "No web3 wallet found in this browser."; return; }
+  try {
+    const accs = await window.ethereum.request({ method: "eth_requestAccounts" });
+    account = accs[0];
+    try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_ID }] }); }
+    catch (e) {
+      if (e.code === 4902) await window.ethereum.request({ method: "wallet_addEthereumChain",
+        params: [{ chainId: CHAIN_ID, chainName: "X Layer", nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 }, rpcUrls: [RPC] }] });
+    }
+    updateButtons();
+  } catch (e) { $("walletMsg").textContent = "Connect failed: " + (e.message || e); }
+};
+$("btnEnter").onclick = () => sendTx(SEL.enter, entryFeeWei);
+$("btnClaim").onclick = () => sendTx(SEL.claim);
+$("btnOpen").onclick = () => sendTx(SEL.open);
+$("btnDraw").onclick = () => {
+  const seed = new Uint8Array(32); crypto.getRandomValues(seed);
+  sendTx(SEL.draw + [...seed].map(x => x.toString(16).padStart(2, "0")).join(""));
+};
+$("btnCheck").onclick = async () => {
+  const a = Math.max(0, Math.min(255, Number($("inA").value) || 0));
+  const b = Math.max(0, Math.min(255, Number($("inB").value) || 0));
+  $("checkOut").textContent = "Asking the live circuit…";
+  try {
+    // verdictFor(bytes): selector + offset(32) + length(2) + padded data
+    const data = SEL.verdictFor + (32).toString(16).padStart(64, "0") + (2).toString(16).padStart(64, "0")
+      + a.toString(16).padStart(2, "0") + b.toString(16).padStart(2, "0") + "0".repeat(60);
+    const out = decodeBytes(await rpcCall(data));
+    const circuitByte = parseInt(out.slice(0, 2), 16);
+    const mine = reference(a, b);
+    $("checkOut").innerHTML = `Circuit says <b>${circuitByte}</b> · this page computes <b>${mine}</b> · ` +
+      (circuitByte === mine ? `<span class="ok">✓ match</span>` : `<span class="bad">mismatch</span>`);
+  } catch (e) { $("checkOut").textContent = "RPC error: " + (e.message || e); }
+};
+refresh(); setInterval(refresh, 20000);
+</script>
+</body>
+</html>
