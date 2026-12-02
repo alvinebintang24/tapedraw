@@ -53,7 +53,7 @@ The web frontend reads the live contract and independently re-computes every ver
   The circuit output matches the independent reference implementation (`reference(59, 212) = 7`).
 - **Web app:** `app/index.html` — live round status, ticket entry via wallet, draw/claim,
   and in-browser re-verification of every verdict.
-  Access: https://cdn.jsdelivr.net/gh/alvinebintang24/tapedraw@main/app/index.html
+  Access: https://raw.githack.com/alvinebintang24/tapedraw/main/app/index.html
 - **DeWEB note:** publishing the same app into a circuit container goes through the
   HashPort / tapeout.space publisher, which is a wallet-signed web flow; the container
   publication is the one remaining ecosystem step and is documented in the phase-2 report.
